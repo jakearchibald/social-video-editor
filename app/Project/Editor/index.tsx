@@ -249,7 +249,7 @@ const Editor: FunctionComponent<Props> = ({ project, projectDir }) => {
       );
     }
 
-    let lastPauseAt = performance.now();
+    // let lastPauseAt = performance.now();
 
     for (
       let chunkIndex = completeChunks.length;
@@ -289,14 +289,14 @@ const Editor: FunctionComponent<Props> = ({ project, projectDir }) => {
           (frameValue - chunkStartFrame) / project.fps,
           1 / project.fps,
         );
-        if (
-          supportsDrawElementImage &&
-          performance.now() - lastPauseAt >= 30_000
-        ) {
-          // Works around a crash bug. I should try to remove this at some point.
-          await new Promise((resolve) => setTimeout(resolve, 5_000));
-          lastPauseAt = performance.now();
-        }
+        // if (
+        //   supportsDrawElementImage &&
+        //   performance.now() - lastPauseAt >= 30_000
+        // ) {
+        //   // Works around a crash bug. I should try to remove this at some point.
+        //   await new Promise((resolve) => setTimeout(resolve, 5_000));
+        //   lastPauseAt = performance.now();
+        // }
       }
 
       canvasSource.close();
