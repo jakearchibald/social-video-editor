@@ -3,6 +3,8 @@ allowBuilds:
   esbuild: true
   sharp: true
   workerd: true
+minimumReleaseAgeExclude:
+  - mediabunny@1.66.6
 onlyBuiltDependencies:
   - '@parcel/watcher'
   - esbuild

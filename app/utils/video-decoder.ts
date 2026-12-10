@@ -1,10 +1,9 @@
 import {
   BlobSource,
-  VideoSampleSink,
+  CanvasSink,
   Input,
   ALL_FORMATS,
   registerDecoder,
-  type VideoSample,
   type WrappedCanvas,
 } from 'mediabunny';
 
@@ -24,11 +23,9 @@ interface VideoData {
 export class VideoFrameDecoder {
   #input!: Input;
   ready: Promise<void>;
-  #sampleSink?: VideoSampleSink;
-  #canvasPool: HTMLCanvasElement[] = [];
-  #nextCanvasIndex = 0;
+  #canvasSink?: CanvasSink;
   #videoData?: VideoData;
-  #iterator?: AsyncGenerator<VideoSample, void, unknown>;
+  #iterator?: AsyncGenerator<WrappedCanvas, void, unknown>;
   #nowNext: [WrappedCanvas | null, WrappedCanvas | null] = [null, null];
 
   constructor(file: Blob) {
@@ -45,36 +42,8 @@ export class VideoFrameDecoder {
         height: track?.displayHeight || 0,
         duration: (await this.#input.computeDuration()) * 1000,
       };
-      // CanvasSink.canvases() is an async generator, so calling return() on it while a next() is pending only
-      // takes effect once that next() resolves. When scrubbing, that leaves a decoder running for every abandoned
-      // seek. VideoSampleSink.samples() returns an iterator whose return() stops decoding immediately.
-      this.#sampleSink = new VideoSampleSink(track!);
-      this.#canvasPool = Array.from({ length: 2 }, () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = this.#videoData!.width;
-        canvas.height = this.#videoData!.height;
-        return canvas;
-      });
+      this.#canvasSink = new CanvasSink(track!, { poolSize: 2, alpha: true });
     })();
-  }
-
-  #toWrappedCanvas(sample: VideoSample | undefined | void): WrappedCanvas | null {
-    if (!sample) return null;
-
-    try {
-      const canvas = this.#canvasPool[this.#nextCanvasIndex];
-      this.#nextCanvasIndex = (this.#nextCanvasIndex + 1) % this.#canvasPool.length;
-      const ctx = canvas.getContext('2d')!;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      sample.drawWithFit(ctx, { fit: 'fill' });
-      return { canvas, timestamp: sample.timestamp, duration: sample.duration };
-    } finally {
-      sample.close();
-    }
-  }
-
-  #nextFrame(iterator: AsyncGenerator<VideoSample, void, unknown>) {
-    return iterator.next().then(({ value }) => this.#toWrappedCanvas(value));
   }
 
   get videoData(): VideoData | undefined {
@@ -126,9 +95,9 @@ export class VideoFrameDecoder {
       ) {
         // Request next frame and shift the stored frames
         this.#fetchForwardPromise = (async () => {
-          const nextFrame = await this.#nextFrame(this.#iterator!);
+          const nextFrame = await this.#iterator!.next();
           this.#nowNext[0] = this.#nowNext[1];
-          this.#nowNext[1] = nextFrame;
+          this.#nowNext[1] = nextFrame.value || null;
         })();
 
         return this.#nowNext[1];
@@ -138,20 +107,20 @@ export class VideoFrameDecoder {
       this.#iterator.return();
     }
 
-    const iterator = this.#sampleSink!.samples(frameTime);
-    this.#iterator = iterator;
+    this.#iterator = this.#canvasSink!.canvases(frameTime);
     this.#nowNext = [null, null];
-    const frame = await this.#nextFrame(iterator);
+    const frame = await this.#iterator.next();
     signal?.throwIfAborted();
 
-    this.#nowNext[0] = frame;
+    this.#nowNext[0] = frame.value || null;
 
     this.#fetchForwardPromise = (async () => {
       for (let i = 1; i < 2; i++) {
-        this.#nowNext[i] = await this.#nextFrame(iterator);
+        const nextFrame = await this.#iterator!.next();
+        this.#nowNext[i] = nextFrame.value || null;
       }
     })();
 
-    return frame;
+    return frame.value || null;
   }
 }
