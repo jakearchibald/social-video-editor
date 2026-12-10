@@ -14,6 +14,8 @@ export function findText(str: string, opts: FindTextOptions = {}) {
 
 interface FindTextsOptions {
   root?: Node;
+  /** Return false to exclude a text node from the search. */
+  filter?: (node: Text) => boolean;
 }
 
 /**
@@ -24,7 +26,7 @@ interface FindTextsOptions {
  */
 export function* findTexts(
   str: string,
-  { root = document.body }: FindTextsOptions = {},
+  { root = document.body, filter }: FindTextsOptions = {},
 ) {
   if (!str) return;
 
@@ -39,6 +41,7 @@ export function* findTexts(
   for (let node = ittr.nextNode(); node; node = ittr.nextNode()) {
     const value = node.nodeValue!;
     if (!value) continue;
+    if (filter && !filter(node as Text)) continue;
     nodes.push(node as Text);
     nodeStarts.push(text.length);
     text += value;

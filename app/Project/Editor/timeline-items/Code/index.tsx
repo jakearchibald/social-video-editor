@@ -23,6 +23,10 @@ import { getStartTime } from '../../../../utils/timeline-item';
 
 const theme = 'dark-plus';
 
+// Wraps lines that are being removed in 'lines' mode. They stay in the DOM
+// after the animation, so they must be ignored when searching for highlights.
+const removedLinesClass = 'removed-lines';
+
 // TODO: optimise highlighter
 const syntaxHighlighterP = createHighlighter({
   langs: [
@@ -598,6 +602,7 @@ const Code: FunctionComponent<Props> = ({
         for (const diffEntry of diff!) {
           if (diffEntry.removed === true) {
             const wrapper = document.createElement('div');
+            wrapper.className = removedLinesClass;
             wrapper.style.overflow = 'clip';
 
             if (lines[lineDiff]) {
@@ -700,18 +705,30 @@ const Code: FunctionComponent<Props> = ({
     const highlights = activeHighlights.value;
     if (highlights.length === 0) return;
 
+    let aborted = false;
+
     (async () => {
       await codeReady.current;
+      if (aborted) return;
+
+      // During 'chars' & smooth updates, the old code is kept as a hidden
+      // sibling before the new code. Only search the new code.
+      const codeEl = codeContainerRef.current!.lastElementChild;
+      if (!codeEl) return;
+
       const highlightEls =
         containerRef.current!.querySelectorAll<HTMLDivElement>(
           `.${styles.highlight}`,
         );
+      const containerRect = codeContainerRef.current!.getBoundingClientRect();
 
       for (const [i, el] of highlightEls.entries()) {
         const highlight = highlights[i];
         const range = findText(highlight.text, {
-          root: codeContainerRef.current!,
+          root: codeEl,
           index: highlight.index || 0,
+          filter: (node) =>
+            !node.parentElement?.closest(`.${removedLinesClass}`),
         });
 
         if (!range) {
@@ -722,7 +739,6 @@ const Code: FunctionComponent<Props> = ({
         }
 
         const rect = range.getBoundingClientRect();
-        const containerRect = codeContainerRef.current!.getBoundingClientRect();
 
         el.style.top = `${rect.top - containerRect.top}px`;
         el.style.height = `${rect.height}px`;
@@ -730,6 +746,10 @@ const Code: FunctionComponent<Props> = ({
         el.style.width = `${rect.width}px`;
       }
     })();
+
+    return () => {
+      aborted = true;
+    };
   });
 
   console.log('code render');
@@ -738,7 +758,10 @@ const Code: FunctionComponent<Props> = ({
     <div class={styles.container} ref={containerRef}>
       <div class={styles.highlights}>
         {activeHighlights.value.map((highlight) => (
-          <div class={styles.highlight} key={highlight.text}>
+          <div
+            class={styles.highlight}
+            key={`${highlight.index || 0}:${highlight.text}`}
+          >
             <BaseContainer
               class={styles.highlightInner}
               time={time}
