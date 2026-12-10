@@ -20,6 +20,7 @@ import { useComputedShallow } from '../../../../utils/useComputedShallow';
 import BaseContainer from '../../BaseContainer';
 import { findText } from '../../../../utils/findText';
 import { getStartTime } from '../../../../utils/timeline-item';
+import { getPatchedCSSLang } from './shiki-patches';
 
 const theme = 'dark-plus';
 
@@ -33,7 +34,7 @@ const syntaxHighlighterP = createHighlighter({
     'javascript',
     'html',
     'xml',
-    'css',
+    getPatchedCSSLang(),
     'mdx',
     'scss',
     'jsx',
